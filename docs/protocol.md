@@ -21,7 +21,7 @@ inside the node.
 | Key | How it is made | Where it is |
 |---|---|---|
 | `MK` | 32 random bytes | The user's devices |
-| `VSK` | X25519 private key: `HKDF-SHA256(MK, info = "chx-vault-v1" ‖ account_id ‖ key_version)`, 32 bytes | The user's devices. The node's memory while a grant is in force |
+| `VSK` | X25519 private key: HKDF-SHA256 with `MK` as the secret, an empty salt and the info `"chx-vault-v1"`, account, key version; 32 bytes (`vaultcrypto.VaultKey`) | The user's devices. The node's memory while a grant is in force |
 | `VPK` | The public key of `VSK` | The server and the app |
 | Node seal key | X25519 key pair the node makes at boot | Node memory only. The public key is in the attestation |
 | Node sign key | Ed25519 key pair the node makes at boot | Node memory only. The public key is in the attestation |
@@ -30,6 +30,10 @@ inside the node.
 The node writes no key to disk. A restart makes a new node with new keys and no grants.
 
 ## Encryption
+
+`testdata/vectors.json` holds test vectors for every format below: the derivation of `VSK`, each
+`info` and AAD, a sealed value of each use, each signed message and a log entry. Another
+implementation can check itself against them.
 
 Every sealed value uses HPKE base mode (RFC 9180) with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256
 and AES-256-GCM. `vaultcrypto` implements it. Every part of an `info` or an AAD is followed by one
@@ -59,8 +63,10 @@ token whose runtime data is this JSON:
 
 The app takes a node only when all of these hold:
 
-1. The token signature verifies with an MAA signing key.
-2. `x-ms-attestation-type` is `sevsnpvm` and `x-ms-sevsnpvm-is-debuggable` is `false`.
+1. The token signature verifies with a signing key of the region's MAA endpoint, the token comes
+   from that endpoint (`iss`), and it is valid now.
+2. `x-ms-attestation-type` is `sevsnpvm`, `x-ms-compliance-status` is `azure-compliant-uvm` and
+   `x-ms-sevsnpvm-is-debuggable` is `false`.
 3. `x-ms-sevsnpvm-hostdata`, the SHA-256 of the CCE policy, is the policy hash of a release of this
    repository.
 4. `x-ms-runtime` holds the nonce the app sent, and the two node public keys.
@@ -68,6 +74,12 @@ The app takes a node only when all of these hold:
 
 The policy hash includes the environment, which names the MAA endpoint of the region. So each
 region of a release has its own policy hash.
+
+The package `attestation` makes these checks, and the command `vaultverify` runs them against a node:
+
+```sh
+VAULT_NODE_TOKEN=... go run ./cmd/vaultverify -maa sharedkrc.krc.attest.azure.net -hostdata <hash> -url https://<node>:8443 -ca ca.crt
+```
 
 ## API
 

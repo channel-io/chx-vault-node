@@ -88,8 +88,7 @@ func (f *fixture) challenge(t *testing.T) []byte {
 	var rt runtimeData
 	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
 	require.Equal(t, nonce, rt.Nonce)
-	msg := append(append(join(challengeLabel, a.NodeID), a.Challenge...), nonce...)
-	require.True(t, ed25519.Verify(rt.SignKey, msg, a.ChallengeSig))
+	require.True(t, ed25519.Verify(rt.SignKey, vaultcrypto.ChallengeMessage(a.NodeID, a.Challenge, nonce), a.ChallengeSig))
 	return a.Challenge
 }
 
@@ -138,7 +137,7 @@ func (f *fixture) events(t *testing.T, accountID string) []logEvent {
 		var b logBody
 		require.NoError(t, json.Unmarshal(f.log.entries[name], &b))
 		require.Equal(t, prev, b.PrevHash)
-		msg := logMessage(accountID, f.n.id, seq, b.PrevHash, b.Enc, b.Ct)
+		msg := vaultcrypto.LogMessage(accountID, f.n.id, seq, b.PrevHash, b.Enc, b.Ct)
 		require.True(t, ed25519.Verify(rt.SignKey, msg, b.Sig))
 		plain, err := vaultcrypto.Open(f.vsk, b.Enc, vaultcrypto.LogInfo(accountID, f.n.id), vaultcrypto.LogAAD(seq, b.PrevHash), b.Ct)
 		require.NoError(t, err)
@@ -167,8 +166,8 @@ func TestReleaseSealsToWorkerAfterLogging(t *testing.T) {
 	require.Equal(t, int64(2), g.KeyVersion)
 	var rt runtimeData
 	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
-	require.True(t, ed25519.Verify(rt.SignKey, acceptMessage(g.NodeID, "a1", "g1", 2, f.clock.t.Add(72*time.Hour)), g.Sig))
-	require.False(t, ed25519.Verify(rt.SignKey, acceptMessage(g.NodeID, "a1", "g2", 2, f.clock.t.Add(72*time.Hour)), g.Sig))
+	require.True(t, ed25519.Verify(rt.SignKey, vaultcrypto.AcceptMessage(g.NodeID, "a1", "g1", 2, f.clock.t.Add(72*time.Hour).UnixMilli()), g.Sig))
+	require.False(t, ed25519.Verify(rt.SignKey, vaultcrypto.AcceptMessage(g.NodeID, "a1", "g2", 2, f.clock.t.Add(72*time.Hour).UnixMilli()), g.Sig))
 
 	worker, out, err := f.release(t, "a1", "https://login.example.com", f.item(t, "a1", "example.com"))
 	require.NoError(t, err)
@@ -271,7 +270,7 @@ func TestRevokeOfAnotherGrantKeepsCurrent(t *testing.T) {
 	require.NoError(t, err)
 	var rt runtimeData
 	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
-	require.True(t, ed25519.Verify(rt.SignKey, join(revokeLabel, f.n.id, "a1", "g1"), out.Sig))
+	require.True(t, ed25519.Verify(rt.SignKey, vaultcrypto.RevokeMessage(f.n.id, "a1", "g1"), out.Sig))
 	_, _, err = f.release(t, "a1", "https://example.com", f.item(t, "a1", "example.com"))
 	require.NoError(t, err)
 }

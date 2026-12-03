@@ -1,0 +1,132 @@
+{
+  "note": "Test vectors for the Vault protocol (docs/protocol.md). Byte values are hex. Seeds are fixed test values, never real keys.",
+  "vaultKey": {
+    "masterKey": "0101010101010101010101010101010101010101010101010101010101010101",
+    "accountId": "acct-1",
+    "keyVersion": 1,
+    "vsk": "876bf2f5dd98297188dfa30a7ebf64d8ffd612c02ada1b83a36d8cde8211bec0",
+    "vpk": "bb751f291da131f389819d3ad624671cd2d6f811ae03f8126c1a785dee9c0b07"
+  },
+  "bindings": [
+    {
+      "use": "item",
+      "inputs": {
+        "accountId": "acct-1",
+        "domain": "example.com",
+        "itemKey": "site-1",
+        "version": "3"
+      },
+      "info": "6368782d6974656d2d763100616363742d3100736974652d3100",
+      "aad": "616363742d3100736974652d31006578616d706c652e636f6d003300"
+    },
+    {
+      "use": "grant",
+      "inputs": {
+        "accountId": "acct-1",
+        "nodeId": "n-0011223344556677"
+      },
+      "info": "6368782d6772616e742d7631006e2d3030313132323333343435353636373700",
+      "aad": "616363742d3100"
+    },
+    {
+      "use": "release",
+      "inputs": {
+        "accountId": "acct-1",
+        "itemKey": "site-1",
+        "origin": "https://login.example.com"
+      },
+      "info": "6368782d72656c656173652d763100616363742d3100",
+      "aad": "616363742d3100736974652d310068747470733a2f2f6c6f67696e2e6578616d706c652e636f6d00"
+    },
+    {
+      "use": "log",
+      "inputs": {
+        "accountId": "acct-1",
+        "nodeId": "n-0011223344556677",
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "seq": "1"
+      },
+      "info": "6368782d6c6f672d763100616363742d31006e2d3030313132323333343435353636373700",
+      "aad": "31000000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "sealed": [
+    {
+      "use": "item",
+      "privateKey": "876bf2f5dd98297188dfa30a7ebf64d8ffd612c02ada1b83a36d8cde8211bec0",
+      "info": "6368782d6974656d2d763100616363742d3100736974652d3100",
+      "aad": "616363742d3100736974652d31006578616d706c652e636f6d003300",
+      "enc": "8821271f716cc0ab277f3ea8bf2648abd16a40dd43ea359e837cfb124ffee751",
+      "ct": "ef4e3de544de021039d87b254b2a2058ed05b600953a422d21e2be1807603ac0caa3eec66fc267d220725c6c1b743e",
+      "plaintext": "{\"username\":\"u\",\"password\":\"p\"}"
+    },
+    {
+      "use": "grant",
+      "privateKey": "0202020202020202020202020202020202020202020202020202020202020202",
+      "info": "6368782d6772616e742d7631006e2d3030313132323333343435353636373700",
+      "aad": "616363742d3100",
+      "enc": "9f0136334a6213d7914cd261eb6341995532955b246706e22169f42d14de9879",
+      "ct": "28c8c6877f5ffaad27b0e5879a355427316f054d14725b2d8cda36b3f3a6436954cbadf8f5a6eb51c109c14750b4b8ce95e4dd07c7e1acacc0ec41b4236a01c19d7182962079d827a5b7dee3ad0e668b05b049e1f2c980b10ac45fa6822f952cbb9294491f63e4ae2d2f4862f9fd5075349403cb40e7beba604441477583095b1d89f71895cfd0750981fff74fc692b01a11e02a5056b7e8187e4b16945a083ef7ea94c36f5faa1ae3788ec4be18d7ce5d715e55d43047d7a21cd8a20afb18d26d611e406dbd3a",
+      "plaintext": "{\"accountId\":\"acct-1\",\"keyVersion\":1,\"vsk\":\"h2vy9d2YKXGI36MKfr9k2P/WEsAq2huDo22M3oIRvsA=\",\"challenge\":\"DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw=\",\"notAfter\":\"2026-01-01T00:00:00Z\"}"
+    },
+    {
+      "use": "release",
+      "privateKey": "0303030303030303030303030303030303030303030303030303030303030303",
+      "info": "6368782d72656c656173652d763100616363742d3100",
+      "aad": "616363742d3100736974652d310068747470733a2f2f6c6f67696e2e6578616d706c652e636f6d00",
+      "enc": "e56023fc11404764e5e22e28715cd49c89c2ce0de2baf97f8856354d41d0ca56",
+      "ct": "b2d23358ffab8f5dd8c0c6efe502f679be0d3f83f37769f33672b002623ee81300fa38ad0b1b242cf249c1c328efc9",
+      "plaintext": "{\"username\":\"u\",\"password\":\"p\"}"
+    }
+  ],
+  "signatures": {
+    "seed": "0404040404040404040404040404040404040404040404040404040404040404",
+    "publicKey": "ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+    "cases": [
+      {
+        "use": "challenge",
+        "inputs": {
+          "challenge": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+          "nodeId": "n-0011223344556677",
+          "nonce": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+        },
+        "message": "6368782d6368616c6c656e67652d7631006e2d30303131323233333434353536363737000c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+        "sig": "1cbaa8c709e8471a2d8321697b985934c547d01565a082308c271fb51ed32acc7984771315e1aa681a4276c089026c55c9b978bfcac1ead7d9d3dac551ee1c0f"
+      },
+      {
+        "use": "accept",
+        "inputs": {
+          "accountId": "acct-1",
+          "grantId": "g-1",
+          "keyVersion": "1",
+          "nodeId": "n-0011223344556677",
+          "notAfterUnixMilli": "1767225600000"
+        },
+        "message": "6368782d6163636570742d7631006e2d3030313132323333343435353636373700616363742d3100672d310031003137363732323536303030303000",
+        "sig": "cf45c08a0bc6ac0e890152c531c565dfd166fd00c7fdb155b05752a077b139135d4ed9226cdeb64fafe32d9e13ada4196a2f995ddc1ac6ba6df1a9152a13dc0a"
+      },
+      {
+        "use": "revoke",
+        "inputs": {
+          "accountId": "acct-1",
+          "grantId": "g-1",
+          "nodeId": "n-0011223344556677"
+        },
+        "message": "6368782d7265766f6b652d7631006e2d3030313132323333343435353636373700616363742d3100672d3100",
+        "sig": "ae831e74908fdb0b4a8bce7d898267b5bc469083323278e61feff05c610a9ceb096f2563032c963f1ee724e634c898e5d36717bb8b538e1cd365001649402206"
+      }
+    ]
+  },
+  "log": {
+    "accountId": "acct-1",
+    "nodeId": "n-0011223344556677",
+    "seq": 1,
+    "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "enc": "384c1a22dfdfa27df87b5e11b39b5e8d24826e13b991ae58f7ed392e44e9b329",
+    "ct": "1db8af8937bb6f3e9d50f2c066069832c61ac541592668271983fbdb2c4a79face6ef0561857879adfdb9571f79cc6318a63eca1e3254e2428145afe491b3d61c32b3e83f687a24a6a7005acd6a31cf38839c82bd09a1c9ed5f381306506cbd6271b3262",
+    "message": "6368782d6c6f672d763100616363742d31006e2d303031313232333334343535363637370031000000000000000000000000000000000000000000000000000000000000000000384c1a22dfdfa27df87b5e11b39b5e8d24826e13b991ae58f7ed392e44e9b3291db8af8937bb6f3e9d50f2c066069832c61ac541592668271983fbdb2c4a79face6ef0561857879adfdb9571f79cc6318a63eca1e3254e2428145afe491b3d61c32b3e83f687a24a6a7005acd6a31cf38839c82bd09a1c9ed5f381306506cbd6271b3262",
+    "sig": "74d105c7e91b4c9be414afdfb4d9d962e4b43ec8bd87614212be723330a7343b6d63878e07a57b0a4b7ce42b5fb20cd11deebbf6c8b6b3f4dd486ea0a22e4c0d",
+    "nextPrevHash": "250e2eb8dcdd09420e3f580de9adb67db2e6691afb30aaf254ce9ed51091098f",
+    "event": "{\"kind\":\"grant_accepted\",\"grantId\":\"g-1\",\"keyVersion\":1,\"at\":\"2026-01-01T00:00:00Z\"}"
+  }
+}

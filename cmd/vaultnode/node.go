@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,13 +22,6 @@ const (
 	challengeTTL   = 5 * time.Minute
 	maxChallenges  = 4096
 	maxGrantPeriod = 7 * 24 * time.Hour
-)
-
-// Signature labels. Each binds a node signature to one kind of message.
-const (
-	challengeLabel = "chx-challenge-v1"
-	acceptLabel    = "chx-accept-v1"
-	revokeLabel    = "chx-revoke-v1"
 )
 
 // Log kinds. The app reads them in the key-use history.
@@ -125,14 +117,6 @@ func newNode(a attester, log logStore, now func() time.Time) (*node, error) {
 	}, nil
 }
 
-func join(parts ...string) []byte {
-	var out []byte
-	for _, p := range parts {
-		out = append(append(out, p...), 0)
-	}
-	return out
-}
-
 func wipe(b []byte) {
 	for i := range b {
 		b[i] = 0
@@ -200,8 +184,7 @@ func (n *node) Attestation(ctx context.Context, nonce []byte) (*attestation, err
 	n.issued++
 	n.challenges[string(c)] = challenge{at: now, seq: n.issued}
 	n.mu.Unlock()
-	msg := append(append(join(challengeLabel, n.id), c...), nonce...)
-	return &attestation{NodeID: n.id, Attestation: token, Challenge: c, ChallengeSig: ed25519.Sign(n.sign, msg)}, nil
+	return &attestation{NodeID: n.id, Attestation: token, Challenge: c, ChallengeSig: ed25519.Sign(n.sign, vaultcrypto.ChallengeMessage(n.id, c, nonce))}, nil
 }
 
 // grantPlain is the envelope plaintext the app seals to the node seal key.
@@ -225,11 +208,6 @@ type grantResponse struct {
 	NotAfter   time.Time `json:"notAfter"`
 	KeyVersion int64     `json:"keyVersion"`
 	Sig        []byte    `json:"sig"`
-}
-
-// acceptMessage is what the node signs when it keeps a grant. notAfter is in Unix milliseconds.
-func acceptMessage(nodeID, accountID, grantID string, keyVersion int64, notAfter time.Time) []byte {
-	return join(acceptLabel, nodeID, accountID, grantID, strconv.FormatInt(keyVersion, 10), strconv.FormatInt(notAfter.UnixMilli(), 10))
 }
 
 // Grant keeps the VSK the app sealed to this node until notAfter. It logs the grant before keeping it,
@@ -284,7 +262,7 @@ func (n *node) Grant(ctx context.Context, q grantRequest) (*grantResponse, error
 		wipe(a.grant.vsk)
 	}
 	a.grant = &grant{id: q.GrantID, vsk: p.VSK, keyVersion: p.KeyVersion, notAfter: p.NotAfter}
-	sig := ed25519.Sign(n.sign, acceptMessage(n.id, q.AccountID, q.GrantID, p.KeyVersion, p.NotAfter))
+	sig := ed25519.Sign(n.sign, vaultcrypto.AcceptMessage(n.id, q.AccountID, q.GrantID, p.KeyVersion, p.NotAfter.UnixMilli()))
 	return &grantResponse{NodeID: n.id, NotAfter: p.NotAfter, KeyVersion: p.KeyVersion, Sig: sig}, nil
 }
 
@@ -320,7 +298,7 @@ func (n *node) Revoke(ctx context.Context, q revokeRequest) (*revokeResponse, er
 		a.revokedAt = n.issued
 		n.mu.Unlock()
 	}
-	return &revokeResponse{NodeID: n.id, Sig: ed25519.Sign(n.sign, join(revokeLabel, n.id, q.AccountID, q.GrantID))}, nil
+	return &revokeResponse{NodeID: n.id, Sig: ed25519.Sign(n.sign, vaultcrypto.RevokeMessage(n.id, q.AccountID, q.GrantID))}, nil
 }
 
 type releaseItem struct {
@@ -454,13 +432,6 @@ type logBody struct {
 	Sig      []byte `json:"sig"`
 }
 
-// logMessage is what the node signs: label, account, node and seq, then prevHash (32), enc (32) and ct.
-// The next entry's prevHash is SHA-256(logMessage ‖ sig).
-func logMessage(accountID, nodeID string, seq int64, prevHash, enc, ct []byte) []byte {
-	msg := join(vaultcrypto.LogLabel, accountID, nodeID, strconv.FormatInt(seq, 10))
-	return append(append(append(msg, prevHash...), enc...), ct...)
-}
-
 // writeLog stores the next entry under {account}/{node}/{seq:020d}. The seq moves on even when the
 // write fails: the entry may have been stored before the error, and a gap is safer than a stuck chain.
 func (n *node) writeLog(ctx context.Context, accountID string, a *account, e logEvent) (int64, error) {
@@ -474,7 +445,7 @@ func (n *node) writeLog(ctx context.Context, accountID string, a *account, e log
 	if err != nil {
 		return 0, err
 	}
-	msg := logMessage(accountID, n.id, seq, prev, enc, ct)
+	msg := vaultcrypto.LogMessage(accountID, n.id, seq, prev, enc, ct)
 	sig := ed25519.Sign(n.sign, msg)
 	body, err := json.Marshal(logBody{PrevHash: prev, Enc: enc, Ct: ct, Sig: sig})
 	if err != nil {

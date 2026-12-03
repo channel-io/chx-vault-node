@@ -14,7 +14,10 @@ The protocol, and what it does and does not guarantee, is in [docs/protocol.md](
 | Path | What it is |
 |---|---|
 | `cmd/vaultnode` | The node program |
-| `vaultcrypto` | The HPKE suite and the info and AAD formats every party uses |
+| `cmd/vaultverify` | Checks a running node's attestation, as the app does |
+| `attestation` | The attestation checks, shared by `vaultverify` and the tests |
+| `vaultcrypto` | The HPKE suite, the info and AAD formats and the signed messages every party uses |
+| `testdata/vectors.json` | Test vectors for other implementations |
 
 ## Test
 
