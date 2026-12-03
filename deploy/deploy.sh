@@ -12,6 +12,8 @@
 #   STATE      directory for the CA, the bearer token and the server settings (default ~/.vault-node/$GROUP)
 #   LOCK_LOG   1 locks the log retention policy. Nobody can shorten or remove it afterwards, nor delete
 #              the storage account while entries are retained. Use it in production.
+#   MIRROR     another repository that holds the release image by the same digest, such as
+#              myregistry.azurecr.io/vault-node (copy it with `crane copy` or rebuild it with ko)
 #   REGISTRY_USER, REGISTRY_TOKEN   pull credentials when the image is private
 #
 # Needs: az, gh, openssl, python3.
@@ -41,6 +43,10 @@ g = r["regions"][sys.argv[2]]
 print(r["image"], r["skr"], g["location"], g["ccePolicy"], g["hostdata"])
 PY
 )
+if [ -n "${MIRROR:-}" ]; then
+  # Pull the same image from another registry. The digest must stay the release's.
+  image=$MIRROR@${image#*@}
+fi
 echo "image $image"
 echo "policy hash $hostdata"
 
