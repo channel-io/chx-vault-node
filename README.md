@@ -7,7 +7,7 @@ The Vault node of CHX. It runs inside an Azure Container Instances confidential 
 - The app verifies the node's attestation before it hands over a key.
 - The node writes every use to an immutable log before it releases a value.
 
-The protocol, and what it does and does not guarantee, will be in `docs/protocol.md`.
+The protocol, and what it does and does not guarantee, is in [docs/protocol.md](docs/protocol.md).
 
 ## Layout
 

@@ -165,6 +165,10 @@ func TestReleaseSealsToWorkerAfterLogging(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, f.n.id, g.NodeID)
 	require.Equal(t, int64(2), g.KeyVersion)
+	var rt runtimeData
+	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
+	require.True(t, ed25519.Verify(rt.SignKey, acceptMessage(g.NodeID, "a1", "g1", 2, f.clock.t.Add(72*time.Hour)), g.Sig))
+	require.False(t, ed25519.Verify(rt.SignKey, acceptMessage(g.NodeID, "a1", "g2", 2, f.clock.t.Add(72*time.Hour)), g.Sig))
 
 	worker, out, err := f.release(t, "a1", "https://login.example.com", f.item(t, "a1", "example.com"))
 	require.NoError(t, err)

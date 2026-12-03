@@ -22,12 +22,13 @@ const (
 	keySize        = 32
 	challengeTTL   = 5 * time.Minute
 	maxChallenges  = 4096
-	maxGrantPeriod = 31 * 24 * time.Hour
+	maxGrantPeriod = 7 * 24 * time.Hour
 )
 
 // Signature labels. Each binds a node signature to one kind of message.
 const (
 	challengeLabel = "chx-challenge-v1"
+	acceptLabel    = "chx-accept-v1"
 	revokeLabel    = "chx-revoke-v1"
 )
 
@@ -223,9 +224,16 @@ type grantResponse struct {
 	NodeID     string    `json:"nodeId"`
 	NotAfter   time.Time `json:"notAfter"`
 	KeyVersion int64     `json:"keyVersion"`
+	Sig        []byte    `json:"sig"`
 }
 
-// Grant keeps the VSK the app sealed to this node until notAfter. It logs the grant before keeping it.
+// acceptMessage is what the node signs when it keeps a grant. notAfter is in Unix milliseconds.
+func acceptMessage(nodeID, accountID, grantID string, keyVersion int64, notAfter time.Time) []byte {
+	return join(acceptLabel, nodeID, accountID, grantID, strconv.FormatInt(keyVersion, 10), strconv.FormatInt(notAfter.UnixMilli(), 10))
+}
+
+// Grant keeps the VSK the app sealed to this node until notAfter. It logs the grant before keeping it,
+// and signs the acceptance so the app need not trust the server about which nodes hold the key.
 func (n *node) Grant(ctx context.Context, q grantRequest) (*grantResponse, error) {
 	if !validAccount(q.AccountID) || q.GrantID == "" {
 		return nil, errBadRequest
@@ -276,7 +284,8 @@ func (n *node) Grant(ctx context.Context, q grantRequest) (*grantResponse, error
 		wipe(a.grant.vsk)
 	}
 	a.grant = &grant{id: q.GrantID, vsk: p.VSK, keyVersion: p.KeyVersion, notAfter: p.NotAfter}
-	return &grantResponse{NodeID: n.id, NotAfter: p.NotAfter, KeyVersion: p.KeyVersion}, nil
+	sig := ed25519.Sign(n.sign, acceptMessage(n.id, q.AccountID, q.GrantID, p.KeyVersion, p.NotAfter))
+	return &grantResponse{NodeID: n.id, NotAfter: p.NotAfter, KeyVersion: p.KeyVersion, Sig: sig}, nil
 }
 
 type revokeRequest struct {
