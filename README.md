@@ -1,0 +1,27 @@
+# chx-vault-node
+
+The Vault node of CHX. It runs inside an Azure Container Instances confidential container (AMD SEV-SNP) and holds the key that opens a user's saved logins, only for the time the user allows.
+
+- The node makes its keys at boot, in memory. They never leave the node.
+- The container policy has no `exec`. Nobody, including the operator, can run a process inside it.
+- The app verifies the node's attestation before it hands over a key.
+- The node writes every use to an immutable log before it releases a value.
+
+The protocol, and what it does and does not guarantee, will be in `docs/protocol.md`.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `cmd/vaultnode` | The node program |
+| `vaultcrypto` | The HPKE suite and the info and AAD formats every party uses |
+
+## Test
+
+```sh
+go test ./...
+```
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
