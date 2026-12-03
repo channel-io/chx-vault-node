@@ -34,7 +34,7 @@ own hash because the policy pins the node's environment, which names the region'
 
    The printed digest must equal `image` in `release.json`.
 
-2. **The policy is reproducible.** On Linux, with az and its confcom extension 2.4.1:
+2. **The policy is reproducible.** On Linux, with Docker, az and its confcom extension 2.4.1:
 
    ```sh
    policy/release.sh v0.1.0 <image from release.json> <skr from release.json> >/tmp/release.json

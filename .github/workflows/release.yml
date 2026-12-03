@@ -45,9 +45,11 @@ jobs:
           KO_DOCKER_REPO: ${{ env.IMAGE_REPO }}
         run: |
           echo "$TOKEN" | $KO login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # ko prints repo:tag@digest. The release names the image by digest only.
           ref=$($KO build --bare --sbom=none --tags "$GITHUB_REF_NAME" ./cmd/vaultnode)
-          echo "ref=$ref" >>"$GITHUB_OUTPUT"
-          echo "digest=${ref#*@}" >>"$GITHUB_OUTPUT"
+          digest=${ref#*@}
+          echo "ref=$KO_DOCKER_REPO@$digest" >>"$GITHUB_OUTPUT"
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
       - name: Make the region policies
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
