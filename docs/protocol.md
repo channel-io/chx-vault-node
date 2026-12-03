@@ -68,7 +68,7 @@ The app takes a node only when all of these hold:
 2. `x-ms-attestation-type` is `sevsnpvm`, `x-ms-compliance-status` is `azure-compliant-uvm` and
    `x-ms-sevsnpvm-is-debuggable` is `false`.
 3. `x-ms-sevsnpvm-hostdata`, the SHA-256 of the CCE policy, is the policy hash of a release of this
-   repository.
+   repository ([release.md](release.md)).
 4. `x-ms-runtime` holds the nonce the app sent, and the two node public keys.
 5. The challenge signature verifies with that sign key.
 

@@ -8,6 +8,7 @@ The Vault node of CHX. It runs inside an Azure Container Instances confidential 
 - The node writes every use to an immutable log before it releases a value.
 
 The protocol, and what it does and does not guarantee, is in [docs/protocol.md](docs/protocol.md).
+How a release is built, reproduced and deployed is in [docs/release.md](docs/release.md).
 
 ## Layout
 
@@ -18,6 +19,9 @@ The protocol, and what it does and does not guarantee, is in [docs/protocol.md](
 | `attestation` | The attestation checks, shared by `vaultverify` and the tests |
 | `vaultcrypto` | The HPKE suite, the info and AAD formats and the signed messages every party uses |
 | `testdata/vectors.json` | Test vectors for other implementations |
+| `policy` | The ARM template of a node and the container policy of each region |
+| `deploy` | Deploys the nodes of a region from a release |
+| `.ko.yaml` | The reproducible image build |
 
 ## Test
 

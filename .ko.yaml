@@ -1,0 +1,14 @@
+# Image build for the Vault node. The base images are pinned by digest so that a build is reproducible:
+# the same commit gives the same image digest, and so the same policy hash.
+defaultBaseImage: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+defaultPlatforms:
+  - linux/amd64
+builds:
+  - id: vaultnode
+    main: ./cmd/vaultnode
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -buildid=

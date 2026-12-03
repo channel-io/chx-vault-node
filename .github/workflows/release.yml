@@ -1,0 +1,77 @@
+# Builds a release from a version tag: the node image, the container policy of each region, and
+# release.json with the policy hashes. Anyone can rebuild the same image digest from the same commit
+# (docs/release.md). While the repository is public, the release is also signed with a provenance
+# attestation in the public Sigstore log, which ties each policy hash to this workflow and commit.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write      # the GitHub release
+      packages: write      # the image on GHCR
+      id-token: write      # Sigstore signing
+      attestations: write
+    env:
+      IMAGE_REPO: ghcr.io/${{ github.repository }}
+      # The attestation sidecar of confidential-sidecar-containers, version 2.17.
+      SKR_IMAGE: mcr.microsoft.com/aci/skr@sha256:1c02119f483aadafc6cf7d90917dc101eb77cb4af871d32f5df73c9b50f621c1
+      KO: go run github.com/google/ko@v0.19.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Build and push the image
+        id: image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KO_DOCKER_REPO: ${{ env.IMAGE_REPO }}
+        run: |
+          echo "$TOKEN" | $KO login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          ref=$($KO build --bare --sbom=none --tags "$GITHUB_REF_NAME" ./cmd/vaultnode)
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+          echo "digest=${ref#*@}" >>"$GITHUB_OUTPUT"
+      - name: Make the region policies
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          az extension add --name confcom --version 2.4.1 --yes
+          policy/release.sh "$GITHUB_REF_NAME" "$IMAGE" "$SKR_IMAGE" >release.json
+          jq '{version, image, regions: (.regions | map_values({location, hostdata}))}' release.json >>"$GITHUB_STEP_SUMMARY"
+      - name: Attest the image
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_REPO }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - name: Attest release.json
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release.json
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" release.json --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Image: \`$(jq -r .image release.json)\`. Policy hashes are in release.json." "${flags[@]}"
