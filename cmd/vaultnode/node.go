@@ -226,6 +226,11 @@ func (n *node) Grant(ctx context.Context, q grantRequest) (*grantResponse, error
 	if err != nil {
 		return nil, errBadEnvelope
 	}
+	// The challenge is spent on first use, even when the grant then fails.
+	n.mu.Lock()
+	c, ok := n.challenges[string(p.Challenge)]
+	delete(n.challenges, string(p.Challenge))
+	n.mu.Unlock()
 	now := n.now()
 	if p.AccountID != q.AccountID || len(p.VSK) != keySize || p.KeyVersion < 1 || !p.NotAfter.After(now) || p.NotAfter.Sub(now) > maxGrantPeriod {
 		wipe(p.VSK)
@@ -236,11 +241,6 @@ func (n *node) Grant(ctx context.Context, q grantRequest) (*grantResponse, error
 		wipe(p.VSK)
 		return nil, errBadEnvelope
 	}
-	// The challenge is spent on first use, even when the grant then fails.
-	n.mu.Lock()
-	c, ok := n.challenges[string(p.Challenge)]
-	delete(n.challenges, string(p.Challenge))
-	n.mu.Unlock()
 	if !ok || now.Sub(c.at) > challengeTTL {
 		wipe(p.VSK)
 		return nil, errBadChallenge

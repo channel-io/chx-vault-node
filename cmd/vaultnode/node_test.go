@@ -237,6 +237,15 @@ func TestGrantChallengeIsOneUse(t *testing.T) {
 	require.ErrorIs(t, err, errBadChallenge)
 }
 
+func TestGrantSpendsChallengeOfRefusedEnvelope(t *testing.T) {
+	f := newFixture(t)
+	c := f.challenge(t)
+	_, err := f.grantWith(t, "a1", "g1", c, maxGrantPeriod+time.Hour)
+	require.ErrorIs(t, err, errBadEnvelope)
+	_, err = f.grantWith(t, "a1", "g1", c, time.Hour)
+	require.ErrorIs(t, err, errBadChallenge)
+}
+
 func TestGrantRefusesOldChallenge(t *testing.T) {
 	f := newFixture(t)
 	c := f.challenge(t)
