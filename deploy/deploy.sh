@@ -14,7 +14,7 @@
 #              the storage account while entries are retained. Use it in production.
 #   REGISTRY_USER, REGISTRY_TOKEN   pull credentials when the image is private
 #
-# Needs: az, gh (or RELEASE_JSON=<path>), openssl, python3.
+# Needs: az, gh, openssl, python3.
 set -euo pipefail
 
 version=${1:?usage: deploy.sh VERSION kr|jp}
@@ -32,26 +32,17 @@ work=$(mktemp -d) && trap 'rm -rf "$work"' EXIT
 say() { printf '\n== %s\n' "$*"; }
 
 say "release $version"
-if [ -n "${RELEASE_JSON:-}" ]; then
-  cp "$RELEASE_JSON" "$work/release.json"
-else
-  gh release download "$version" -R "$repo" -p release.json -D "$work"
-fi
-read -r image skr location policy hostdata < <(python3 - "$work/release.json" "$region" "$version" <<'PY'
+gh release download "$version" -R "$repo" -p release.json -p release.json.sigstore.json -D "$work"
+"$here/deploy/verify-release.sh" "$version" "$work"
+read -r image skr location policy hostdata < <(python3 - "$work/release.json" "$region" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-assert r["version"] == sys.argv[3], "release.json is for " + r["version"]
 g = r["regions"][sys.argv[2]]
 print(r["image"], r["skr"], g["location"], g["ccePolicy"], g["hostdata"])
 PY
 )
 echo "image $image"
 echo "policy hash $hostdata"
-if [ -z "${RELEASE_JSON:-}" ] && gh attestation verify --help >/dev/null 2>&1; then
-  gh attestation verify "$work/release.json" -R "$repo" >/dev/null 2>&1 &&
-    echo "release.json attestation verified" ||
-    echo "release.json has no verifiable attestation (expected while the repository is private)"
-fi
 
 say "log $storage"
 az storage account show -n "$storage" -g "$group" -o none 2>/dev/null ||

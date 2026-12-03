@@ -20,7 +20,7 @@ How a release is built, reproduced and deployed is in [docs/release.md](docs/rel
 | `vaultcrypto` | The HPKE suite, the info and AAD formats and the signed messages every party uses |
 | `testdata/vectors.json` | Test vectors for other implementations |
 | `policy` | The ARM template of a node and the container policy of each region |
-| `deploy` | Deploys the nodes of a region from a release |
+| `deploy` | Publishes a release from its signed files, and deploys the nodes of a region from a release |
 | `.ko.yaml` | The reproducible image build |
 
 ## Test
