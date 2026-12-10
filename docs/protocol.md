@@ -182,9 +182,9 @@ The node writes every entry to the region's Azure Blob container, under
 `{accountId}/{nodeId}/{seq}` with `seq` as 20 decimal digits. The container has a time-based
 retention policy of 30 days, so nobody, including the operator, can change or delete an entry in
 that time. A production deployment locks the policy, so it cannot be shortened or removed later.
-A lifecycle rule of the storage account deletes an entry 31 days after it was written, so the log
-keeps only the last 30 days of uses. The node writes with `If-None-Match: *`, so a name is written
-once.
+A lifecycle rule of the storage account deletes an entry once it is more than 30 days old. The rule
+runs once a day, so an entry can stay up to about a day longer. The log keeps the last 30 days of
+uses. The node writes with `If-None-Match: *`, so a name is written once.
 
 An entry is this JSON:
 
