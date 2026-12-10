@@ -11,7 +11,7 @@ document describes what the node does, what it guarantees, and what it does not.
 | The server | Sealed items, the public key `VPK`, the node addresses | No. It carries bytes between the app, the node and the browser worker |
 | The Vault node | The node keys, and `VSK` while a grant is in force | - |
 | The browser worker | A one-use key for each value it types into a page | No. See "What the node does not guarantee" |
-| The log store | Log entries, which nobody can change or delete for 365 days | It keeps what the node wrote. It cannot read or forge entries |
+| The log store | Log entries, which nobody can change or delete for 30 days and which are deleted after that | It keeps what the node wrote. It cannot read or forge entries |
 
 The operator runs the server, the browser worker and the infrastructure. The operator cannot see
 inside the node.
@@ -179,9 +179,12 @@ On every call for an account, and every 30 seconds, the node ends grants past `n
 ## The log
 
 The node writes every entry to the region's Azure Blob container, under
-`{accountId}/{nodeId}/{seq}` with `seq` as 20 decimal digits. The container has a locked time-based
-retention policy of 365 days, so nobody, including the operator, can change or delete an entry in
-that time. The node writes with `If-None-Match: *`, so a name is written once.
+`{accountId}/{nodeId}/{seq}` with `seq` as 20 decimal digits. The container has a time-based
+retention policy of 30 days, so nobody, including the operator, can change or delete an entry in
+that time. A production deployment locks the policy, so it cannot be shortened or removed later.
+A lifecycle rule of the storage account deletes an entry once it is more than 30 days old. The rule
+runs once a day, so an entry can stay up to about a day longer. The log keeps the last 30 days of
+uses. The node writes with `If-None-Match: *`, so a name is written once.
 
 An entry is this JSON:
 
@@ -190,7 +193,9 @@ An entry is this JSON:
 ```
 
 - `ct` is the event sealed to `VPK`. Only the user can read it. The event is
-  `{ kind, grantId, keyVersion, itemKey, domain, origin, runId, initiatedBy, at }`.
+  `{ kind, grantId, keyVersion, itemKey, domain, origin, runId, initiatedBy, at, prevAt }`.
+- `prevAt` is the `at` of the entry before it on the same node, also when that entry's write failed.
+  The first entry has no `prevAt`. It is sealed and signed with the rest of the event.
 - `sig` is the node's signature over
   `"chx-log-v1" 0x00 ‖ accountId 0x00 ‖ nodeId 0x00 ‖ seq 0x00 ‖ prevHash ‖ enc ‖ ct`.
 - The next entry's `prevHash` is the SHA-256 of that signed message followed by `sig`. The first
@@ -198,7 +203,14 @@ An entry is this JSON:
 - `seq` starts at 1 for each account on each node and moves on even when a write fails.
 
 The app reads the entries of its account, verifies each signature with the node's attested sign key,
-follows the chain, and shows the user every use of the key.
+follows the chain, and shows the user every use of the key in the last 30 days. Older entries are
+deleted, so for each node the app starts the chain at the first entry it finds:
+
+- If that entry's `seq` is 1, its `prevHash` is 32 zero bytes and it has no `prevAt`.
+- Otherwise, when its `prevAt` is more than 30 days old, the entries before it were deleted after
+  their retention ended.
+- When its `prevAt` is younger, an entry that nobody could delete yet is missing: the server withheld
+  it, or the node failed to write it. The app shows it as a gap, like a gap in `seq`.
 
 ## What the node guarantees
 
@@ -210,7 +222,8 @@ follows the chain, and shows the user every use of the key.
   grant whose challenge predates a revoke is refused, so a sealed grant cannot be replayed after it.
 - **A value leaves for one site only.** The node releases an item only for an origin of its domain.
 - **Every grant and every release is logged first.** The node keeps a key or hands a value out only
-  after the log store confirmed the entry. The operator cannot remove the entry.
+  after the log store confirmed the entry. For 30 days the operator cannot remove the entry, and the
+  server cannot hide it from the app without leaving a gap, except at the tail of the log.
 
 ## What the node does not guarantee
 

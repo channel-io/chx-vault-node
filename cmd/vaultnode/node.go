@@ -78,7 +78,9 @@ type account struct {
 	vpk      []byte
 	seq      int64
 	prevHash []byte
-	grant    *grant
+	// prevAt is the at of the last entry, written or not. The next entry carries it.
+	prevAt string
+	grant  *grant
 	// revokedAt is the challenge counter at the last revoke. Older challenges cannot grant again.
 	revokedAt uint64
 }
@@ -422,6 +424,9 @@ type logEvent struct {
 	RunID       string `json:"runId,omitempty"`
 	InitiatedBy string `json:"initiatedBy,omitempty"`
 	At          string `json:"at"`
+	// PrevAt is the at of the entry before this one on this node, also when that write failed. The
+	// first entry has none. The app accepts a missing earlier entry only when PrevAt is past retention.
+	PrevAt string `json:"prevAt,omitempty"`
 }
 
 // logBody is the stored entry. The server reads the same shape.
@@ -435,7 +440,7 @@ type logBody struct {
 // writeLog stores the next entry under {account}/{node}/{seq:020d}. The seq moves on even when the
 // write fails: the entry may have been stored before the error, and a gap is safer than a stuck chain.
 func (n *node) writeLog(ctx context.Context, accountID string, a *account, e logEvent) (int64, error) {
-	e.At = n.now().UTC().Format(time.RFC3339Nano)
+	e.At, e.PrevAt = n.now().UTC().Format(time.RFC3339Nano), a.prevAt
 	plain, err := json.Marshal(e)
 	if err != nil {
 		return 0, err
@@ -452,7 +457,7 @@ func (n *node) writeLog(ctx context.Context, accountID string, a *account, e log
 		return 0, err
 	}
 	next := sha256.Sum256(append(msg, sig...))
-	a.seq, a.prevHash = seq, next[:]
+	a.seq, a.prevHash, a.prevAt = seq, next[:], e.At
 	if err := n.log.Put(ctx, fmt.Sprintf("%s/%s/%020d", accountID, n.id, seq), body); err != nil {
 		return 0, err
 	}
