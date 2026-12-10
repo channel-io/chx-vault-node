@@ -11,7 +11,7 @@ document describes what the node does, what it guarantees, and what it does not.
 | The server | Sealed items, the public key `VPK`, the node addresses | No. It carries bytes between the app, the node and the browser worker |
 | The Vault node | The node keys, and `VSK` while a grant is in force | - |
 | The browser worker | A one-use key for each value it types into a page | No. See "What the node does not guarantee" |
-| The log store | Log entries, which nobody can change or delete for 365 days | It keeps what the node wrote. It cannot read or forge entries |
+| The log store | Log entries, which nobody can change or delete for 30 days and which are deleted after that | It keeps what the node wrote. It cannot read or forge entries |
 
 The operator runs the server, the browser worker and the infrastructure. The operator cannot see
 inside the node.
@@ -179,9 +179,12 @@ On every call for an account, and every 30 seconds, the node ends grants past `n
 ## The log
 
 The node writes every entry to the region's Azure Blob container, under
-`{accountId}/{nodeId}/{seq}` with `seq` as 20 decimal digits. The container has a locked time-based
-retention policy of 365 days, so nobody, including the operator, can change or delete an entry in
-that time. The node writes with `If-None-Match: *`, so a name is written once.
+`{accountId}/{nodeId}/{seq}` with `seq` as 20 decimal digits. The container has a time-based
+retention policy of 30 days, so nobody, including the operator, can change or delete an entry in
+that time. A production deployment locks the policy, so it cannot be shortened or removed later.
+A lifecycle rule of the storage account deletes an entry 31 days after it was written, so the log
+keeps only the last 30 days of uses. The node writes with `If-None-Match: *`, so a name is written
+once.
 
 An entry is this JSON:
 
@@ -198,7 +201,9 @@ An entry is this JSON:
 - `seq` starts at 1 for each account on each node and moves on even when a write fails.
 
 The app reads the entries of its account, verifies each signature with the node's attested sign key,
-follows the chain, and shows the user every use of the key.
+follows the chain, and shows the user every use of the key in the last 30 days. The oldest entry it
+reads may follow an entry that was already deleted, so the app starts the chain at the first entry it
+finds.
 
 ## What the node guarantees
 
@@ -210,7 +215,7 @@ follows the chain, and shows the user every use of the key.
   grant whose challenge predates a revoke is refused, so a sealed grant cannot be replayed after it.
 - **A value leaves for one site only.** The node releases an item only for an origin of its domain.
 - **Every grant and every release is logged first.** The node keeps a key or hands a value out only
-  after the log store confirmed the entry. The operator cannot remove the entry.
+  after the log store confirmed the entry. The operator cannot remove the entry for 30 days.
 
 ## What the node does not guarantee
 

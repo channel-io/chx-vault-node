@@ -12,6 +12,8 @@
 #   STATE      directory for the CA, the bearer token and the server settings (default ~/.vault-node/$GROUP)
 #   LOCK_LOG   1 locks the log retention policy. Nobody can shorten or remove it afterwards, nor delete
 #              the storage account while entries are retained. Use it in production.
+#   LOG_DAYS   days each log entry is kept (default 30). The container keeps an entry unchanged that long,
+#              and a lifecycle rule deletes it the day after. A locked policy can only grow.
 #   MIRROR     another repository that holds the release image by the same digest, such as
 #              myregistry.azurecr.io/vault-node (copy it with `crane copy` or rebuild it with ko)
 #   REGISTRY_USER, REGISTRY_TOKEN   pull credentials when the image is private
@@ -56,18 +58,35 @@ az storage account show -n "$storage" -g "$group" -o none 2>/dev/null ||
     --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false -o none
 key=$(az storage account keys list -n "$storage" -g "$group" --query '[0].value' -o tsv)
 az storage container create -n vault-log --account-name "$storage" --account-key "$key" -o none
-# Time-based retention: entries can be created, never changed or deleted for 365 days.
-policy_state=$(az storage container immutability-policy show -c vault-log --account-name "$storage" -g "$group" --query state -o tsv 2>/dev/null || true)
-if [ -z "$policy_state" ]; then
-  az storage container immutability-policy create -c vault-log --account-name "$storage" -g "$group" --period 365 -o none
+# Time-based retention: entries can be created, never changed or deleted for LOG_DAYS days.
+log_days=${LOG_DAYS:-30}
+read -r policy_state policy_days policy_etag < <(az storage container immutability-policy show -c vault-log --account-name "$storage" -g "$group" \
+  --query '[state, immutabilityPeriodSinceCreationInDays, etag]' -o tsv 2>/dev/null) || true
+if [ -z "${policy_state:-}" ]; then
+  az storage container immutability-policy create -c vault-log --account-name "$storage" -g "$group" --period "$log_days" -o none
   policy_state=Unlocked
+elif [ "$policy_state" = Unlocked ] && [ "$policy_days" != "$log_days" ]; then
+  az storage container immutability-policy create -c vault-log --account-name "$storage" -g "$group" --period "$log_days" --if-match "$policy_etag" -o none
+elif [ "$policy_state" = Locked ] && [ "$policy_days" != "$log_days" ]; then
+  echo "log retention is locked at $policy_days days; keeping it" >&2
+  log_days=$policy_days
 fi
+# Retention only forbids deleting an entry early. This rule deletes it once retention ended.
+rule=$(python3 - "$log_days" <<'PY'
+import json, sys
+days = int(sys.argv[1]) + 1
+print(json.dumps({"rules": [{"enabled": True, "name": "vault-log-expiry", "type": "Lifecycle", "definition": {
+    "filters": {"blobTypes": ["blockBlob"], "prefixMatch": ["vault-log/"]},
+    "actions": {"baseBlob": {"delete": {"daysAfterCreationGreaterThan": days}}}}}]}))
+PY
+)
+az storage account management-policy create --account-name "$storage" -g "$group" --policy "$rule" -o none
 if [ "${LOCK_LOG:-}" = 1 ] && [ "$policy_state" != Locked ]; then
   etag=$(az storage container immutability-policy show -c vault-log --account-name "$storage" -g "$group" --query etag -o tsv)
   az storage container immutability-policy lock -c vault-log --account-name "$storage" -g "$group" --if-match "$etag" -o none
   policy_state=Locked
 fi
-echo "retention policy: $policy_state"
+echo "retention policy: $policy_state, $log_days days, deleted after $((log_days + 1)) days"
 expiry=$(date -u -v+1y +%Y-%m-%dT%H:%MZ 2>/dev/null || date -u -d '+1 year' +%Y-%m-%dT%H:%MZ)
 node_sas=$(az storage container generate-sas -n vault-log --account-name "$storage" --account-key "$key" --permissions c --https-only --expiry "$expiry" -o tsv)
 server_sas=$(az storage container generate-sas -n vault-log --account-name "$storage" --account-key "$key" --permissions rl --https-only --expiry "$expiry" -o tsv)
