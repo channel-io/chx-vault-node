@@ -12,9 +12,9 @@
 #   STATE      directory for the CA, the bearer token and the server settings (default ~/.vault-node/$GROUP)
 #   LOCK_LOG   1 locks the log retention policy. Nobody can shorten or remove it afterwards, nor delete
 #              the storage account while entries are retained. Use it in production.
-#   LOG_DAYS   days each log entry is kept (default 30). The container keeps an entry unchanged that long,
-#              and a daily lifecycle rule deletes it after that. A locked policy can only grow: a larger
-#              LOG_DAYS extends it, a smaller one keeps it.
+#   LOG_DAYS   days each log entry is kept (default and minimum 30). The container keeps an entry
+#              unchanged that long, and a daily lifecycle rule deletes it after that. A locked policy can
+#              only grow: a larger LOG_DAYS extends it, a smaller one keeps it.
 #   MIRROR     another repository that holds the release image by the same digest, such as
 #              myregistry.azurecr.io/vault-node (copy it with `crane copy` or rebuild it with ko)
 #   REGISTRY_USER, REGISTRY_TOKEN   pull credentials when the image is private
@@ -61,7 +61,8 @@ key=$(az storage account keys list -n "$storage" -g "$group" --query '[0].value'
 az storage container create -n vault-log --account-name "$storage" --account-key "$key" -o none
 # Time-based retention: entries can be created, never changed or deleted for LOG_DAYS days.
 log_days=${LOG_DAYS:-30}
-[[ $log_days =~ ^[1-9][0-9]*$ ]] || { echo "LOG_DAYS must be a positive number of days" >&2; exit 1; }
+# The app treats a missing entry younger than 30 days as withheld, so entries must live at least that long.
+[[ $log_days =~ ^[1-9][0-9]*$ ]] && [ "$log_days" -ge 30 ] || { echo "LOG_DAYS must be a number of days, 30 or more" >&2; exit 1; }
 policy=$(az storage container immutability-policy show -c vault-log --account-name "$storage" -g "$group" -o json 2>/dev/null || true)
 # "-" stands for an empty field, so read never shifts the fields.
 read -r policy_state policy_days policy_etag < <(python3 - "$policy" <<'PY'
