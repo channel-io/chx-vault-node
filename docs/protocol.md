@@ -193,7 +193,9 @@ An entry is this JSON:
 ```
 
 - `ct` is the event sealed to `VPK`. Only the user can read it. The event is
-  `{ kind, grantId, keyVersion, itemKey, domain, origin, runId, initiatedBy, at }`.
+  `{ kind, grantId, keyVersion, itemKey, domain, origin, runId, initiatedBy, at, prevAt }`.
+- `prevAt` is the `at` of the entry before it on the same node, also when that entry's write failed.
+  The first entry has no `prevAt`. It is sealed and signed with the rest of the event.
 - `sig` is the node's signature over
   `"chx-log-v1" 0x00 ‖ accountId 0x00 ‖ nodeId 0x00 ‖ seq 0x00 ‖ prevHash ‖ enc ‖ ct`.
 - The next entry's `prevHash` is the SHA-256 of that signed message followed by `sig`. The first
@@ -201,9 +203,14 @@ An entry is this JSON:
 - `seq` starts at 1 for each account on each node and moves on even when a write fails.
 
 The app reads the entries of its account, verifies each signature with the node's attested sign key,
-follows the chain, and shows the user every use of the key in the last 30 days. The oldest entry it
-reads may follow an entry that was already deleted, so the app starts the chain at the first entry it
-finds.
+follows the chain, and shows the user every use of the key in the last 30 days. Older entries are
+deleted, so for each node the app starts the chain at the first entry it finds:
+
+- If that entry's `seq` is 1, its `prevHash` is 32 zero bytes and it has no `prevAt`.
+- Otherwise, when its `prevAt` is more than 30 days old, the entries before it were deleted after
+  their retention ended.
+- When its `prevAt` is younger, an entry that nobody could delete yet is missing: the server withheld
+  it, or the node failed to write it. The app shows it as a gap, like a gap in `seq`.
 
 ## What the node guarantees
 
@@ -215,7 +222,8 @@ finds.
   grant whose challenge predates a revoke is refused, so a sealed grant cannot be replayed after it.
 - **A value leaves for one site only.** The node releases an item only for an origin of its domain.
 - **Every grant and every release is logged first.** The node keeps a key or hands a value out only
-  after the log store confirmed the entry. The operator cannot remove the entry for 30 days.
+  after the log store confirmed the entry. For 30 days the operator cannot remove the entry, and the
+  server cannot hide it from the app without leaving a gap, except at the tail of the log.
 
 ## What the node does not guarantee
 

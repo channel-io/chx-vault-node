@@ -120,8 +120,6 @@ func (f *fixture) release(t *testing.T, accountID, origin string, item releaseIt
 // events opens the account's log the way the app does and checks signatures, seq and the hash chain.
 func (f *fixture) events(t *testing.T, accountID string) []logEvent {
 	t.Helper()
-	var rt runtimeData
-	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
 	var names []string
 	for name := range f.log.entries {
 		if strings.HasPrefix(name, accountID+"/"+f.n.id+"/") {
@@ -130,24 +128,38 @@ func (f *fixture) events(t *testing.T, accountID string) []logEvent {
 	}
 	sort.Strings(names)
 	prev := make([]byte, sha256.Size)
+	prevAt := ""
 	var out []logEvent
 	for i, name := range names {
 		seq := int64(i + 1)
 		require.Equal(t, fmt.Sprintf("%s/%s/%020d", accountID, f.n.id, seq), name)
-		var b logBody
-		require.NoError(t, json.Unmarshal(f.log.entries[name], &b))
-		require.Equal(t, prev, b.PrevHash)
-		msg := vaultcrypto.LogMessage(accountID, f.n.id, seq, b.PrevHash, b.Enc, b.Ct)
-		require.True(t, ed25519.Verify(rt.SignKey, msg, b.Sig))
-		plain, err := vaultcrypto.Open(f.vsk, b.Enc, vaultcrypto.LogInfo(accountID, f.n.id), vaultcrypto.LogAAD(seq, b.PrevHash), b.Ct)
-		require.NoError(t, err)
-		var e logEvent
-		require.NoError(t, json.Unmarshal(plain, &e))
+		e, prevHash, next := f.entry(t, accountID, seq)
+		require.Equal(t, prev, prevHash)
+		require.Equal(t, prevAt, e.PrevAt)
 		out = append(out, e)
-		h := sha256.Sum256(append(msg, b.Sig...))
-		prev = h[:]
+		prev, prevAt = next, e.At
 	}
 	return out
+}
+
+// entry opens one entry and checks its signature. It returns the entry's prevHash and the hash the next
+// entry links to.
+func (f *fixture) entry(t *testing.T, accountID string, seq int64) (logEvent, []byte, []byte) {
+	t.Helper()
+	var rt runtimeData
+	require.NoError(t, json.Unmarshal(f.att.runtime, &rt))
+	raw, ok := f.log.entries[fmt.Sprintf("%s/%s/%020d", accountID, f.n.id, seq)]
+	require.True(t, ok)
+	var b logBody
+	require.NoError(t, json.Unmarshal(raw, &b))
+	msg := vaultcrypto.LogMessage(accountID, f.n.id, seq, b.PrevHash, b.Enc, b.Ct)
+	require.True(t, ed25519.Verify(rt.SignKey, msg, b.Sig))
+	plain, err := vaultcrypto.Open(f.vsk, b.Enc, vaultcrypto.LogInfo(accountID, f.n.id), vaultcrypto.LogAAD(seq, b.PrevHash), b.Ct)
+	require.NoError(t, err)
+	var e logEvent
+	require.NoError(t, json.Unmarshal(plain, &e))
+	h := sha256.Sum256(append(msg, b.Sig...))
+	return e, b.PrevHash, h[:]
 }
 
 func kinds(events []logEvent) []string {
@@ -226,6 +238,25 @@ func TestReleaseKeepsValueWhenLogFails(t *testing.T) {
 	_, out, err := f.release(t, "a1", "https://example.com", f.item(t, "a1", "example.com"))
 	require.ErrorIs(t, err, errLogFailed)
 	require.Nil(t, out)
+}
+
+func TestEntryAfterFailedWriteCarriesItsTime(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.grant(t, "a1", "g1", time.Hour)
+	require.NoError(t, err)
+	f.clock.t = f.clock.t.Add(time.Minute)
+	failedAt := f.clock.t.Format(time.RFC3339Nano)
+	f.log.fail = true
+	_, _, err = f.release(t, "a1", "https://example.com", f.item(t, "a1", "example.com"))
+	require.ErrorIs(t, err, errLogFailed)
+	f.log.fail = false
+	f.clock.t = f.clock.t.Add(time.Minute)
+	_, err = f.n.Revoke(context.Background(), revokeRequest{AccountID: "a1", GrantID: "g1"})
+	require.NoError(t, err)
+
+	e, _, _ := f.entry(t, "a1", 3)
+	require.Equal(t, kindGrantRevoked, e.Kind)
+	require.Equal(t, failedAt, e.PrevAt)
 }
 
 func TestGrantChallengeIsOneUse(t *testing.T) {
